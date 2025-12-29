@@ -1,0 +1,30 @@
+ASAv-I (Campus Edge Firewall) — Key Running Config
+
+interface GigabitEthernet0/0
+ nameif outside
+ security-level 0
+ ip address 192.0.2.2 255.255.255.252
+
+interface GigabitEthernet0/2
+ nameif inside_core1
+ security-level 100
+ ip address 172.16.254.1 255.255.255.252
+
+interface GigabitEthernet0/3
+ nameif inside_core2
+ security-level 100
+ ip address 172.16.254.5 255.255.255.252
+
+Routing
+route outside 0.0.0.0 0.0.0.0 192.0.2.1
+
+Objects
+object network USERS-SUM
+ subnet 10.10.0.0 255.255.0.0
+object network DMZ-NET
+ subnet 172.16.50.0 255.255.255.0
+
+Identity NAT (Campus -> DMZ) to prevent RPF/NAT check drops
+nat (inside_core1,outside) source static USERS-SUM USERS-SUM destination static DMZ-NET DMZ-NET no-proxy-arp route-lookup
+nat (inside_core2,outside) source static USERS-SUM USERS-SUM destination static DMZ-NET DMZ-NET no-proxy-arp route-lookup
+

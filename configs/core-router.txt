@@ -1,0 +1,51 @@
+CORE-ROUTER — Interfaces (key)
+interface Loopback0
+ ip address 10.255.0.1 255.255.255.255
+interface FastEthernet0/0
+ ip address 198.51.100.2 255.255.255.252
+ ip nat outside
+ duplex full
+interface FastEthernet1/0
+ ip address 203.0.113.2 255.255.255.252
+ speed auto
+ duplex auto
+interface FastEthernet1/1
+ description TO-ASAv-DMZ-OUTSIDE
+ ip address 192.0.2.5 255.255.255.252
+ ip nat inside
+ speed auto
+ duplex auto
+interface FastEthernet2/0
+ description TO-ASAv-I-OUTSIDE
+ ip address 192.0.2.1 255.255.255.252
+ speed auto
+ duplex auto
+
+NAT
+ip nat inside source list NAT-INSIDE interface FastEthernet0/0 overload
+
+BGP (AS 65010)
+router bgp 65010
+ bgp log-neighbor-changes
+ network 0.0.0.0
+ neighbor 10.255.0.2 remote-as 65010
+ neighbor 10.255.0.2 update-source Loopback0
+ neighbor 10.255.0.2 default-originate
+ neighbor 10.255.0.3 remote-as 65010
+ neighbor 10.255.0.3 update-source Loopback0
+ neighbor 10.255.0.3 default-originate
+ neighbor 198.51.100.1 remote-as 65001
+ neighbor 198.51.100.1 route-map DEFAULT-IN in
+ neighbor 203.0.113.1 remote-as 65002
+ neighbor 203.0.113.1 route-map DEFAULT-IN in
+
+Default-only inbound policy
+ip prefix-list DEFAULT-ONLY seq 5 permit 0.0.0.0/0
+route-map DEFAULT-IN permit 10
+ match ip address prefix-list DEFAULT-ONLY
+
+Static routes (key)
+ip route 10.255.0.2 255.255.255.255 192.0.2.2
+ip route 10.255.0.3 255.255.255.255 192.0.2.2
+ip route 172.16.50.0 255.255.255.0 192.0.2.6
+

@@ -1,0 +1,25 @@
+# OS / editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# LaTeX build outputs
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+missfont.log
+
+# PDFs (OPTIONAL)
+# If you want the compiled PDF in GitHub, comment this line out
+# report/*.pdf
+
+# Temporary
+tmp/

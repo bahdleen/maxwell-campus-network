@@ -1,0 +1,30 @@
+ASAv-DMZ (DMZ Firewall) — Key Running Config
+
+interface GigabitEthernet0/0
+ nameif outside
+ security-level 0
+ ip address 192.0.2.6 255.255.255.252
+
+interface GigabitEthernet0/1
+ nameif dmz
+ security-level 50
+ ip address 172.16.50.1 255.255.255.0
+
+object network DMZ-NET
+ subnet 172.16.50.0 255.255.255.0
+
+access-group OUTSIDE-IN in interface outside
+access-group DMZ-OUT in interface dmz
+
+DMZ egress policy
+access-list DMZ-OUT extended permit udp 172.16.50.0 255.255.255.0 any eq domain
+access-list DMZ-OUT extended permit udp 172.16.50.0 255.255.255.0 any eq ntp
+access-list DMZ-OUT extended permit tcp 172.16.50.0 255.255.255.0 any eq www
+access-list DMZ-OUT extended permit tcp 172.16.50.0 255.255.255.0 any eq https
+access-list DMZ-OUT extended permit icmp 172.16.50.0 255.255.255.0 any
+access-list DMZ-OUT extended permit tcp 172.16.50.0 255.255.255.0 any eq domain
+
+NAT (DMZ -> Internet PAT)
+object network DMZ-NET
+ nat (dmz,outside) dynamic interface
+

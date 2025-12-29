@@ -1,0 +1,343 @@
+\documentclass[12pt]{article}
+
+% -------------------- Packages (pdflatex-friendly) --------------------
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{listings}
+
+% -------------------- Page Style --------------------
+\setlength{\headheight}{15pt} % fixes fancyhdr warning
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textbf{Maxwell Campus Network}}
+\rhead{\textbf{BGP Campus + DMZ Security Design}}
+\cfoot{\thepage}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+% -------------------- Listings Style --------------------
+\lstdefinestyle{cfg}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+}
+\lstset{style=cfg}
+
+% -------------------- Title --------------------
+\title{\textbf{Maxwell Campus Network}\\
+\large BGP-Enabled Campus Network with Secure DMZ, NAT, ACL Control, and DHCP Services}
+\author{Anthony E. Edjenuwa}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ==================== EXECUTIVE SUMMARY ====================
+\section{Executive Summary}
+Maxwell Campus Network is a small elite community campus with a strict cap on student population for the next five years. Although growth in headcount is intentionally limited, the campus leadership requested a design that still reflects enterprise-grade practice: resilient internet access, clear segmentation, controlled inter-zone security, and professional routing policy.
+
+This proof-of-concept implements an internal campus segmented into user VLANs (10/20/30/40) with supporting service VLANs, a dedicated DMZ network for hosted services, and upstream internet connectivity through dual ISP links. Border Gateway Protocol (BGP) was selected to align with enterprise routing expectations and to support controlled default-route handling, policy-based acceptance, and future upgrades without redesigning core routing fundamentals.
+
+The final outcome demonstrates:
+\begin{itemize}[leftmargin=1.2em]
+  \item Stable dual-ISP connectivity at the core router.
+  \item Campus segmentation across multiple VLANs with predictable addressing.
+  \item Secure DMZ egress controls (DNS, NTP, HTTP/HTTPS, ICMP) and controlled campus-to-DMZ access.
+  \item NAT implementation that supports internet access and avoids asymmetric routing issues.
+  \item DHCP services distributing IP addresses to endpoints (users and services), ensuring operational simplicity.
+\end{itemize}
+
+% ==================== PROJECT STORY / CONTEXT ====================
+\section{Project Context and Design Story}
+\subsection{Business Requirement}
+Maxwell Campus Network requested:
+\begin{itemize}[leftmargin=1.2em]
+  \item A small-but-enterprise network design suitable for an elite campus.
+  \item Clear separation of user groups (VLAN 10/20/30/40) and hosted services (DMZ).
+  \item BGP routing at the campus edge to reflect enterprise practice and enable policy control.
+  \item Internet access for both campus users and DMZ services.
+  \item A design that can be upgraded over time even if the student population remains capped.
+\end{itemize}
+
+\subsection{Why These IP Ranges}
+The addressing plan is structured for readability, troubleshooting speed, and future upgrades:
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{10.10.x.0/24}: Private campus VLAN ranges (easy to map VLAN ID to subnet).
+  \item \textbf{172.16.50.0/24}: DMZ segment, separated from user VLANs for security control.
+  \item \textbf{192.0.2.0/30, 198.51.100.0/30, 203.0.113.0/30}: Documentation/test-net ranges for WAN/ISP links in lab simulation.
+  \item \textbf{10.255.0.x/32}: Loopbacks used for stable routing identities and BGP neighbor consistency.
+\end{itemize}
+
+\subsection{Why BGP in a Small Campus}
+Even though Maxwell is not planning to increase student numbers, BGP was used because:
+\begin{itemize}[leftmargin=1.2em]
+  \item It enables professional \textbf{policy-based routing control} (e.g., accept only default route from ISPs).
+  \item It supports \textbf{clean future upgrades} (adding upstream providers, security edges, or new routing domains).
+  \item It is commonly required in enterprise environments and strengthens the portfolio value of the project.
+\end{itemize}
+
+% ==================== TOPOLOGY SECTION ====================
+\section{Topology Diagrams}
+This report includes three topology representations: a plain version, a labeled version, and a more detailed labeled version showing addressing and routing intent.
+
+\subsection{Plain Topology}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../diagrams/Maxwell-Campus\ Network.png}
+  \caption{Plain topology view of Maxwell Campus Network (core, edge, campus, DMZ).}
+\end{figure}
+
+\subsection{Labeled Topology}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../diagrams/Enterprise_labeled.png}
+  \caption{Labeled topology highlighting key network segments and roles.}
+\end{figure}
+
+\subsection{Further Labeled Topology}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../diagrams/futher_labelled.png}
+  \caption{Further labeled topology with expanded technical context and interconnect intent.}
+\end{figure}
+
+% ==================== ADDRESSING SUMMARY ====================
+\section{IP Addressing Summary (High Level)}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{p{4cm} p{5cm} p{6cm}}
+\toprule
+\textbf{Segment} & \textbf{Subnet} & \textbf{Purpose} \\
+\midrule
+Campus VLAN 10 & 10.10.10.0/24 & User segment (group A) \\
+Campus VLAN 20 & 10.10.20.0/24 & User segment (group B) \\
+Campus VLAN 30 & 10.10.30.0/24 & User segment (group C) \\
+Campus VLAN 40 & 10.10.40.0/24 & User segment (group D) \\
+Service VLANs & 10.10.50.0/24, 10.10.60.0/24 & Campus services and infrastructure \\
+DMZ & 172.16.50.0/24 & Hosted services segment (web/DNS/NTP testing) \\
+Core Loopback & 10.255.0.1/32 & Core router identity (BGP router-id) \\
+ISP Links & 198.51.100.0/30, 203.0.113.0/30 & Dual ISP upstream connectivity \\
+Core--ASA links & 192.0.2.0/30, 192.0.2.4/30 & Core to firewall edges (inside/outside relationships) \\
+\bottomrule
+\end{tabular}
+\caption{Addressing structure used for the Maxwell Campus Network lab.}
+\end{table}
+
+% ==================== IMPLEMENTATION OVERVIEW ====================
+\section{Implementation Overview}
+\subsection{Core Router}
+The core router provides upstream connectivity to two ISP links, establishes BGP sessions, and enforces a default-only route acceptance policy. It also maintains reachability to the firewall DMZ segment using static routes in the lab.
+
+\subsection{Firewalls (ASAv)}
+Two ASAv roles were used in the lab concept:
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{ASAv-I}: internal firewall edge connecting the campus core links and performing NAT for internal networks toward the WAN.
+  \item \textbf{ASAv-DMZ}: DMZ firewall controlling DMZ traffic (egress filtering, NAT toward WAN, and controlled access for campus-to-DMZ flows).
+\end{itemize}
+
+\subsection{Campus Core (Cumulus)}
+Cumulus-based routing provides the VLAN interfaces and default route toward the internal firewall/core transit. This is where user VLAN gateways exist and where DHCP relay and segmentation logic typically connects into the wider design.
+
+\subsection{DHCP Services}
+DHCP is used to distribute IP addresses to endpoints, reducing manual configuration and improving operational consistency. The campus VLANs receive addresses dynamically and use the correct default gateway per VLAN. This supports quick onboarding and consistent endpoint posture.
+
+% ==================== TROUBLESHOOTING NARRATIVE ====================
+\section{Troubleshooting Narrative (Errors and How They Were Resolved)}
+This project intentionally documents troubleshooting because that is where real network engineering skill shows: observing symptoms, confirming hypotheses, and applying fixes in a controlled way.
+
+\subsection{Issue 1: DMZ Host Could Reach Web but Not Ping (ICMP) to Public IPs}
+\textbf{Symptom:} DMZ Ubuntu host could \texttt{curl} external sites, but \texttt{ping 8.8.8.8} failed.\\
+\textbf{Analysis:} ICMP may be blocked upstream, or inspection/ACL/NAT behavior may differ between TCP and ICMP in the lab path. NAT translation confirmed egress existed, but ICMP return handling was inconsistent.\\
+\textbf{Fix:} Confirmed DMZ ACL allowed ICMP, verified NAT translations (\texttt{show xlate}), validated state table (\texttt{show conn}), and used HTTP/HTTPS as the primary external reachability proof.
+
+\subsection{Issue 2: Campus Users Could Ping a DMZ Host but Not the DMZ Gateway}
+\textbf{Symptom:} A campus PC could ping \texttt{172.16.50.10} but not \texttt{172.16.50.1}.\\
+\textbf{Analysis:} This behavior is commonly explained by control-plane policy on the firewall interface: the firewall may not respond to ICMP directed at the interface itself from a lower-security zone, even when traffic to hosts behind it is allowed.\\
+\textbf{Fix:} Treated DMZ gateway ping as non-essential evidence and used end-host reachability and application tests instead, which better reflect real service access.
+
+\subsection{Issue 3: NAT Rule Syntax Errors and RPF/NAT Drop}
+\textbf{Symptom:} Attempting manual NAT with an object-group failed due to ASA NAT syntax rules. Additionally, packet-tracer showed drops due to NAT/RPF checks in some flows.\\
+\textbf{Root Cause:} ASA manual NAT expects \textbf{network objects} (not an object-group) for certain NAT statements. Object-groups are suitable for ACLs, but NAT often requires object networks or twice NAT with proper objects.\\
+\textbf{Fix:} Implemented summarised network objects (e.g., \texttt{USERS-SUM 10.10.0.0/16}) and applied identity NAT toward DMZ using manual NAT with \texttt{route-lookup}. NAT validation was performed using \texttt{show nat detail} and translations were confirmed with \texttt{show xlate}.
+
+\subsection{Issue 4: BGP Neighbor State (Active) for One Internal Peer}
+\textbf{Symptom:} One internal neighbor (e.g., \texttt{10.255.0.2}) remained in \texttt{Active}.\\
+\textbf{Analysis:} This typically indicates a TCP session to port 179 is not completing: wrong next-hop path, missing route to loopback, or ACL blocking TCP/179.\\
+\textbf{Fix:} Verified reachability to loopbacks, confirmed static routes pointing to the correct next-hop, and ensured firewall ACLs permitted BGP TCP/179 where required.
+
+% ==================== EVIDENCE SECTION (SCREENSHOTS) ====================
+\section{Evidence and Validation Screenshots}
+This section references the captured outputs used as evidence for configuration correctness and operational testing.
+
+\subsection{Core Router Evidence}
+\begin{itemize}[leftmargin=1.2em]
+  \item \texttt{../screenshots/04-core-ip-int-brief.png}
+  \item \texttt{../screenshots/05-core-bgp-summary.png}
+  \item \texttt{../screenshots/06-core-default-route.png}
+  \item \texttt{../screenshots/07-core-bgp-policy.png}
+  \item \texttt{../screenshots/08-core-isp-ping-tests.png}
+\end{itemize}
+
+\subsection{ASAv-DMZ Evidence}
+\begin{itemize}[leftmargin=1.2em]
+  \item \texttt{../screenshots/09-dmz-interfaces.png}
+  \item \texttt{../screenshots/10-dmz-routing.png}
+  \item \texttt{../screenshots/11-dmz-nat.png}
+  \item \texttt{../screenshots/12-dmz-acl.png}
+\end{itemize}
+
+\subsection{DMZ Server Evidence}
+\begin{itemize}[leftmargin=1.2em]
+  \item \texttt{../screenshots/15-dmz-server-ip-route.png}
+  \item \texttt{../screenshots/16-dmz-server-curl.png}
+  \item \texttt{../screenshots/17-dmz-server-dns.png}
+\end{itemize}
+
+\subsection{Campus to DMZ Reachability}
+\begin{itemize}[leftmargin=1.2em]
+  \item \texttt{../screenshots/18-user-to-dmz-icmp.png}
+\end{itemize}
+
+\subsection{Embedded Screenshot Figures}
+To make the report visually professional, the same evidence is also embedded as figures below.
+
+\subsubsection{Core Router Screenshots}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/04-core-ip-int-brief.png}
+\caption{Core Router: interface summary evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/05-core-bgp-summary.png}
+\caption{Core Router: BGP summary evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/06-core-default-route.png}
+\caption{Core Router: default route selection evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/07-core-bgp-policy.png}
+\caption{Core Router: prefix-list and route-map policy evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/08-core-isp-ping-tests.png}
+\caption{Core Router: ISP reachability tests evidence.}
+\end{figure}
+
+\subsubsection{ASAv-DMZ Screenshots}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/09-dmz-interfaces.png}
+\caption{ASAv-DMZ: interface IP evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/10-dmz-routing.png}
+\caption{ASAv-DMZ: routing table evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/11-dmz-nat.png}
+\caption{ASAv-DMZ: NAT evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/12-dmz-acl.png}
+\caption{ASAv-DMZ: ACL evidence.}
+\end{figure}
+
+\subsubsection{DMZ Server Screenshots}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/15-dmz-server-ip-route.png}
+\caption{DMZ Server: routing evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/16-dmz-server-curl.png}
+\caption{DMZ Server: HTTP/HTTPS reachability evidence.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/17-dmz-server-dns.png}
+\caption{DMZ Server: DNS resolution evidence.}
+\end{figure}
+
+\subsubsection{Campus to DMZ Reachability Screenshot}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{../screenshots/18-user-to-dmz-icmp.png}
+\caption{Campus user to DMZ host ICMP reachability evidence.}
+\end{figure}
+
+% ==================== FULL CONFIGURATIONS ====================
+\section{Full Device Configurations}
+The following configurations are included exactly as used in the lab (exported into the \texttt{configs/} folder). This makes the project fully reproducible and suitable for GitHub publication. :contentReference[oaicite:1]{index=1}
+
+\subsection{Core Router Configuration}
+\lstinputlisting[caption={core-router.txt (Core Router)}]{../configs/core-router.txt}
+
+\subsection{ASAv Internal Firewall Configuration (ASAv-I)}
+\lstinputlisting[caption={asav-i.txt (Internal ASAv)}]{../configs/asav-i.txt}
+
+\subsection{ASAv DMZ Firewall Configuration (ASAv-DMZ)}
+\lstinputlisting[caption={asav-dmz.txt (DMZ ASAv)}]{../configs/asav-dmz.txt}
+
+\subsection{Cumulus Core I Configuration}
+\lstinputlisting[caption={cumulus-core1.txt (Cumulus Core I)}]{../configs/cumulus-core1.txt}
+
+\subsection{Cumulus Core II Configuration}
+\lstinputlisting[caption={cumulus-coreII.txt (Cumulus Core II)}]{../configs/cumulus-coreII.txt}
+
+% ==================== WHAT ELSE TO CAPTURE ====================
+\section{Recommended Additional Evidence to Capture (Optional but Senior-Level)}
+If you want the GitHub project to look “industry-grade”, capture these extra screenshots/outputs:
+
+\subsection{BGP and Routing Proof}
+\begin{itemize}[leftmargin=1.2em]
+  \item Core Router: \texttt{show ip bgp}
+  \item Core Router: \texttt{show ip bgp neighbors 198.51.100.1 advertised-routes}
+  \item Core Router: \texttt{show ip route 10.10.10.0}
+  \item Cumulus: \texttt{show ip bgp summary} (if BGP is enabled there)
+\end{itemize}
+
+\subsection{Security/NAT Proof}
+\begin{itemize}[leftmargin=1.2em]
+  \item ASAv-I: \texttt{show nat detail}
+  \item ASAv-I: \texttt{show xlate} while generating user traffic
+  \item ASAv: \texttt{packet-tracer} for one campus-to-DMZ flow and one DMZ-to-internet flow
+\end{itemize}
+
+\subsection{DHCP Proof}
+\begin{itemize}[leftmargin=1.2em]
+  \item DHCP Server: scope/pool configuration screenshot
+  \item Client PC: \texttt{ipconfig /all} (Windows) or \texttt{ip a} and \texttt{ip r} (Linux) showing leased IP + gateway + DNS
+\end{itemize}
+
+% ==================== CONCLUSION ====================
+\section{Conclusion}
+This proof-of-concept delivers a small but enterprise-aligned campus network for Maxwell Campus Network. Even though the student population is capped, the architecture was implemented with professional routing policy (BGP), strong segmentation, a controlled DMZ, and operational services (DHCP). The result is a clean, reproducible, and portfolio-ready design that can be published to GitHub with full evidence and full configuration artifacts.
+
+\end{document}
+
